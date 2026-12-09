@@ -32,4 +32,5 @@ Code comments and in-game text (HUD, game-over message) are in Spanish; keep thi
 ## Notes
 
 - There's no `README.md` build/lint tooling to mirror — the README's "Cómo correr" section is the only documented run method.
-- Power-ups and a "shooting star" asteroid variant were removed from the game in a previous change; don't reintroduce them unless asked.
+- A "shooting star" asteroid variant was removed from the game in a previous change; don't reintroduce it unless asked.
+- Triple-shot power-up: `PowerUp` item dropped exactly once per level: `spawnAsteroids()` picks a random `powerUpDropAt` and the item drops when `levelKills` (asteroids destroyed by bullets) reaches it (`powerUpSpawned` resets each level). Picking it up sets `tripleTimer` (10s); `Ship.tryShoot()` fires 3 bullets in a fan while it's > 0.

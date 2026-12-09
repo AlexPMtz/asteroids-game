@@ -57,8 +57,53 @@ class Bullet {
   }
 }
 
+// ── PowerUp (triple disparo) ──────────────────────────────────────────────────
+const POWERUP_DURATION = 10;    // segundos de triple disparo
+const TRIPLE_SPREAD    = 0.26;  // rad (~15°) entre balas
+
+class PowerUp {
+  constructor(x, y) {
+    this.x = x;
+    this.y = y;
+    this.vx = rand(-15, 15);
+    this.vy = rand(-15, 15);
+    this.radius = 12;
+    this.ttl  = 8;
+    this.t    = 0;
+    this.dead = false;
+  }
+
+  update(dt) {
+    this.x = wrap(this.x + this.vx * dt, W);
+    this.y = wrap(this.y + this.vy * dt, H);
+    this.t += dt;
+    this.ttl -= dt;
+    if (this.ttl <= 0) this.dead = true;
+  }
+
+  draw() {
+    // Parpadeo en los últimos 2 segundos
+    if (this.ttl < 2 && Math.floor(this.ttl * 6) % 2 === 0) return;
+    const pulse = 1 + Math.sin(this.t * 6) * 0.1;
+    ctx.save();
+    ctx.translate(this.x, this.y);
+    ctx.scale(pulse, pulse);
+    ctx.strokeStyle = '#0f0';
+    ctx.fillStyle   = '#0f0';
+    ctx.lineWidth   = 1.5;
+    ctx.beginPath();
+    ctx.arc(0, 0, this.radius, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.font = 'bold 14px monospace';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('3', 0, 1);
+    ctx.restore();
+  }
+}
+
 // ── Asteroid ──────────────────────────────────────────────────────────────────
-const RADII  = [0, 16, 30, 50];   // por tamaño 1, 2, 3
+const RADII = [0, 16, 30, 50];   // por tamaño 1, 2, 3
 const SPEEDS = [0, 85, 55, 32];   // velocidad base por tamaño
 const POINTS = [0, 100, 50, 20];  // puntos por tamaño
 
@@ -165,6 +210,10 @@ class Ship {
     const NOSE = 21;
     const ox = this.x + Math.cos(this.angle) * NOSE;
     const oy = this.y + Math.sin(this.angle) * NOSE;
+    if (tripleTimer > 0) {
+      return [-TRIPLE_SPREAD, 0, TRIPLE_SPREAD]
+        .map(d => new Bullet(ox, oy, this.angle + d));
+    }
     return [new Bullet(ox, oy, this.angle)];
   }
 
@@ -240,8 +289,14 @@ let ship, bullets, asteroids, particles;
 let score, lives, level;
 let state;      // 'playing' | 'dead' | 'gameover'
 let deadTimer;
+let powerUp, powerUpSpawned, powerUpDropAt, levelKills, tripleTimer;
 
 function spawnAsteroids(count) {
+  // Power-up garantizado una vez por nivel: cae en un asteroide aleatorio
+  // de la primera mitad de destrucciones (cada asteroide grande = 7 impactos).
+  levelKills     = 0;
+  powerUpSpawned = false;
+  powerUpDropAt  = randInt(1, Math.floor(count * 7 / 2));
   const SAFE_DIST = 130;
   for (let i = 0; i < count; i++) {
     let x, y;
@@ -262,6 +317,9 @@ function initGame() {
   lives  = 3;
   level  = 1;
   state  = 'playing';
+  powerUp        = null;
+  powerUpSpawned = false;
+  tripleTimer    = 0;
   spawnAsteroids(4);
 }
 
@@ -269,6 +327,7 @@ function nextLevel() {
   level++;
   bullets   = [];
   particles = [];
+  powerUp   = null;
   ship.reset();
   spawnAsteroids(3 + level);
 }
@@ -317,6 +376,17 @@ function update(dt) {
   asteroids.forEach(a => a.update(dt));
   particles.forEach(p => p.update(dt));
 
+  if (tripleTimer > 0) tripleTimer = Math.max(0, tripleTimer - dt);
+  if (powerUp) {
+    powerUp.update(dt);
+    if (powerUp.dead) {
+      powerUp = null;
+    } else if (!ship.dead && dist(ship, powerUp) < ship.radius + powerUp.radius) {
+      tripleTimer = POWERUP_DURATION;
+      powerUp = null;
+    }
+  }
+
   bullets   = bullets.filter(b => !b.dead);
   particles = particles.filter(p => !p.dead);
 
@@ -330,6 +400,11 @@ function update(dt) {
         score += POINTS[a.size];
         explode(a.x, a.y, a.size * 5);
         newAsteroids.push(...a.split());
+        levelKills++;
+        if (!powerUpSpawned && levelKills >= powerUpDropAt) {
+          powerUp = new PowerUp(a.x, a.y);
+          powerUpSpawned = true;
+        }
       }
     }
   }
@@ -381,6 +456,12 @@ function drawHUD() {
   for (let i = 0; i < lives; i++)
     drawLifeIcon(W - 16 - i * 22, 18);
 
+  if (tripleTimer > 0) {
+    ctx.fillStyle = '#0f0';
+    ctx.textAlign = 'left';
+    ctx.fillText(`TRIPLE ${tripleTimer.toFixed(1)}s`, 14, 48);
+  }
+
 }
 
 function drawOverlay(title, sub) {
@@ -399,6 +480,7 @@ function draw() {
 
   particles.forEach(p => p.draw());
   asteroids.forEach(a => a.draw());
+  if (powerUp) powerUp.draw();
   bullets.forEach(b => b.draw());
   ship.draw();
 
